@@ -323,9 +323,24 @@ export default function NovaSolicitacao() {
             placeholder="Ex: Em frente ao supermercado"
             value={form.reference}
             onChange={(e) => setField("reference", e.target.value)}
+            aria-invalid={Boolean(errors.reference)}
+            aria-describedby={
+              errors.reference ? "nova-solicitacao-reference-erro" : undefined
+            }
             className="w-full rounded-lg border px-3.5 py-2.5 text-sm"
-            style={{ borderColor: "var(--cd-border)", backgroundColor: "var(--cd-surface)" }}
+            style={{
+              borderColor: errors.reference ? "#EF4444" : "var(--cd-border)",
+              backgroundColor: "var(--cd-surface)",
+            }}
           />
+          {errors.reference && (
+            <p
+              id="nova-solicitacao-reference-erro"
+              className="flex items-center gap-1 text-xs text-red-500 mt-1"
+            >
+              <AlertCircle size={12} /> {errors.reference}
+            </p>
+          )}
         </div>
 
         {field("Descrição do problema", "description", {

@@ -12,8 +12,8 @@ import {
 import { useEffect, useState } from "react"
 import { Link } from "react-router"
 import { REQUEST_CATEGORIES } from "../domain/requests"
-import type { RequestCategoryId, UrbanRequest } from "../domain/requests"
-import { deriveRequestAnalytics } from "../domain/requestAnalytics"
+import type { RequestCategoryId } from "../domain/requests"
+import type { RequestAnalytics } from "../domain/requestAnalytics"
 import { RequestServiceError, requestService } from "../services/requestService"
 
 const CATEGORY_VISUALS = {
@@ -81,18 +81,19 @@ const steps = [
 ]
 
 export default function Home() {
-  const [requests, setRequests] = useState<UrbanRequest[]>([])
-  const [loading, setLoading] = useState(true)
+  const [analytics, setAnalytics] = useState<RequestAnalytics | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
 
   useEffect(() => {
     let cancelled = false
 
+    // Somente indicadores agregados: a Home nunca carrega a lista de
+    // solicitações (que contém dados de contato).
     requestService
-      .getAll()
-      .then((all) => {
+      .getAnalytics()
+      .then((result) => {
         if (cancelled) return
-        setRequests(all)
+        setAnalytics(result)
       })
       .catch((err: unknown) => {
         if (cancelled) return
@@ -102,17 +103,11 @@ export default function Home() {
             : "Não foi possível carregar os indicadores agora.",
         )
       })
-      .finally(() => {
-        if (!cancelled) setLoading(false)
-      })
 
     return () => {
       cancelled = true
     }
   }, [])
-
-  const analytics =
-    !loading && !loadError ? deriveRequestAnalytics(requests, new Date()) : null
 
   const stats = [
     {
@@ -205,7 +200,7 @@ export default function Home() {
           </div>
           {loadError ? (
             <p className="text-xs text-gray-500 mt-3">
-              Indicadores indisponíveis no momento.
+              Indicadores indisponíveis no momento. {loadError}
             </p>
           ) : null}
         </div>

@@ -106,3 +106,52 @@ describe("validateRequestForm", () => {
     expect(errors.description).toBe("Descreva o problema.")
   })
 })
+
+describe("validateRequestForm — limites máximos (mesmos do backend)", () => {
+  it("aceita os valores exatamente no limite", () => {
+    const errors = validateRequestForm({
+      ...validBase(),
+      address: "R".repeat(200),
+      reference: "P".repeat(200),
+      name: "N".repeat(100),
+      email: "a".repeat(138) + "@example.com",
+    })
+    expect(errors).toEqual({})
+  })
+
+  it("rejeita valores acima do limite com mensagens em pt-BR", () => {
+    const errors = validateRequestForm({
+      ...validBase(),
+      address: "R".repeat(201),
+      reference: "P".repeat(201),
+      name: "N".repeat(101),
+      email: "a".repeat(139) + "@example.com",
+    })
+    expect(errors.address).toBe(
+      "Informe um endereço com no máximo 200 caracteres.",
+    )
+    expect(errors.reference).toBe(
+      "Informe um ponto de referência com no máximo 200 caracteres.",
+    )
+    expect(errors.name).toBe("Informe um nome com no máximo 100 caracteres.")
+    expect(errors.email).toBe("Informe um e-mail com no máximo 150 caracteres.")
+  })
+
+  it("mede os limites após remover espaços externos", () => {
+    const errors = validateRequestForm({
+      ...validBase(),
+      address: `  ${"R".repeat(200)}  `,
+      name: ` ${"N".repeat(100)} `,
+    })
+    expect(errors.address).toBeUndefined()
+    expect(errors.name).toBeUndefined()
+  })
+
+  it("e-mail em formato inválido continua com a mensagem de formato", () => {
+    const errors = validateRequestForm({
+      ...validBase(),
+      email: "a".repeat(200),
+    })
+    expect(errors.email).toBe("E-mail inválido.")
+  })
+})

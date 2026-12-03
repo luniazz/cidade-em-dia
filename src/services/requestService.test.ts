@@ -608,3 +608,53 @@ describe("RequestServiceError", () => {
     expect(error.message).toBe("mensagem de teste")
   })
 })
+
+describe("getAdminByProtocol e getAnalytics no modo local", () => {
+  it("consulta administrativa devolve o mesmo registro da consulta pública", async () => {
+    const storage = createFakeStorage({
+      [STORAGE_KEY]: JSON.stringify([
+        createStoredRequest({ name: "Ana", email: "ana@example.com" }),
+      ]),
+    })
+    const service = createRequestService({ storage })
+
+    const admin = await service.getAdminByProtocol("hgv-2026-00001")
+    expect(admin?.name).toBe("Ana")
+    expect(admin).toEqual(await service.getByProtocol("HGV-2026-00001"))
+    expect(await service.getAdminByProtocol("HGV-2026-00999")).toBeNull()
+  })
+
+  it("indicadores são derivados das solicitações persistidas e do relógio do serviço", async () => {
+    const storage = createFakeStorage({
+      [STORAGE_KEY]: JSON.stringify([
+        createStoredRequest(),
+        createStoredRequest({
+          id: "outro",
+          protocol: "HGV-2026-00002",
+          categoryId: "sinalizacao",
+          date: "2026-01-02",
+          status: "resolvida",
+          timeline: [
+            { status: "recebida", occurredAt: "2026-01-02T12:00:00.000Z" },
+            { status: "resolvida", occurredAt: "2026-01-03T12:00:00.000Z" },
+          ],
+        }),
+      ]),
+    })
+    const service = createRequestService({
+      storage,
+      now: fixedClock("2026-01-05T12:00:00.000Z"),
+    })
+
+    const analytics = await service.getAnalytics()
+
+    expect(analytics.kpis).toEqual({
+      aguardandoAtendimento: 1,
+      emAtendimento: 0,
+      resolvidasNoMes: 1,
+      totalSolicitacoes: 2,
+    })
+    expect(analytics.categoryData.map((c) => c.value)).toEqual([1, 0, 0, 0, 1])
+    expect(analytics.weeklySeries).toHaveLength(7)
+  })
+})

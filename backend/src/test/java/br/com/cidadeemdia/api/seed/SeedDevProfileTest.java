@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -18,6 +19,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.json.JsonCompareMode;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
@@ -49,6 +51,43 @@ class SeedDevProfileTest {
 	@BeforeEach
 	void preparar() {
 		mvc = MockMvcBuilders.webAppContextSetup(contexto).build();
+	}
+
+	/**
+	 * Paridade com o frontend: os valores esperados foram calculados por
+	 * deriveRequestAnalytics(seedRequests, referência) em src/domain/requestAnalytics.ts,
+	 * executado com TZ=America/Sao_Paulo.
+	 */
+	@Test
+	@Order(0)
+	void indicadoresDaSeedSaoIguaisAosCalculadosPeloFrontend() throws Exception {
+		String categorias = """
+				[{"name":"Buracos em vias","value":32},{"name":"Iluminação pública","value":27},
+				 {"name":"Descarte irregular de resíduos","value":18},{"name":"Poda de árvores","value":13},
+				 {"name":"Sinalização","value":10}]""";
+
+		relogio.ajustar("2026-08-29T15:00:00.000Z");
+		mvc.perform(get("/api/indicadores"))
+				.andExpect(status().isOk())
+				.andExpect(content().json("""
+						{"kpis":{"aguardandoAtendimento":19,"emAtendimento":60,"resolvidasNoMes":3,"totalSolicitacoes":100},
+						 "categoryData":%s,
+						 "weeklySeries":[{"day":"Dom","registradas":1,"resolvidas":0},{"day":"Seg","registradas":2,"resolvidas":0},
+						   {"day":"Ter","registradas":1,"resolvidas":0},{"day":"Qua","registradas":0,"resolvidas":0},
+						   {"day":"Qui","registradas":1,"resolvidas":0},{"day":"Sex","registradas":2,"resolvidas":1},
+						   {"day":"Sáb","registradas":0,"resolvidas":1}]}
+						""".formatted(categorias), JsonCompareMode.STRICT));
+
+		relogio.ajustar("2026-09-04T15:00:00.000Z");
+		mvc.perform(get("/api/indicadores"))
+				.andExpect(content().json("""
+						{"kpis":{"aguardandoAtendimento":19,"emAtendimento":60,"resolvidasNoMes":2,"totalSolicitacoes":100},
+						 "categoryData":%s,
+						 "weeklySeries":[{"day":"Sáb","registradas":0,"resolvidas":1},{"day":"Dom","registradas":0,"resolvidas":0},
+						   {"day":"Seg","registradas":0,"resolvidas":0},{"day":"Ter","registradas":1,"resolvidas":0},
+						   {"day":"Qua","registradas":0,"resolvidas":0},{"day":"Qui","registradas":0,"resolvidas":0},
+						   {"day":"Sex","registradas":0,"resolvidas":0}]}
+						""".formatted(categorias), JsonCompareMode.STRICT));
 	}
 
 	@Test

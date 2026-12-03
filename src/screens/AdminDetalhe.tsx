@@ -52,7 +52,7 @@ export default function AdminDetalhe() {
     setAsyncLoadStatus("loading")
 
     requestService
-      .getByProtocol(protocolo)
+      .getAdminByProtocol(protocolo)
       .then((found) => {
         if (cancelled) return
         if (found) {

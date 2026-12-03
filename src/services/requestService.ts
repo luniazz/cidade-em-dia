@@ -1,22 +1,28 @@
 import type {
   CreateUrbanRequestInput,
-  RequestTimelineEvent,
   UpdateStatusInput,
   UrbanRequest,
 } from "../domain/requests"
-import { isRequestCategoryId, isRequestStatus } from "../domain/requests"
-import {
-  formatDateOnlyPtBR,
-  getLocalDateOnly,
-  isIsoInstant,
-} from "../utils/date"
+import type { RequestAnalytics } from "../domain/requestAnalytics"
+import { deriveRequestAnalytics } from "../domain/requestAnalytics"
+import { getLocalDateOnly } from "../utils/date"
 import { generateId } from "../utils/id"
-import {
-  formatProtocol,
-  getNextSequence,
-  isValidProtocol,
-} from "../utils/protocol"
+import { formatProtocol, getNextSequence } from "../utils/protocol"
 import { seedRequests } from "../data/seedRequests"
+import type { RequestService } from "./requestServiceContract"
+import { RequestServiceError, isUrbanRequest } from "./requestServiceContract"
+import type { DataSource } from "./dataSource"
+import { resolveDataSource } from "./dataSource"
+import type { FetchLike } from "./apiClient"
+import { createApiClient } from "./apiClient"
+import { createHttpRequestService } from "./httpRequestService"
+
+// As telas continuam importando o erro e os tipos daqui.
+export { RequestServiceError }
+export type {
+  RequestService,
+  RequestServiceErrorCode,
+} from "./requestServiceContract"
 
 /**
  * Camada de persistência local das solicitações (`localStorage`). Os
@@ -37,128 +43,12 @@ export interface StorageLike {
   setItem(key: string, value: string): void
 }
 
-export type RequestServiceErrorCode = "storage-unavailable" | "storage-write-failed" | "storage-corrupted" | "not-found" | "protocol-exhausted" | "id-generation-failed"
-
-/** Erro tipado do serviço. Não é um sistema global de erros — apenas um envelope com código + mensagem em pt-BR. */
-export class RequestServiceError extends Error {
-  readonly code: RequestServiceErrorCode
-
-  constructor(code: RequestServiceErrorCode, message: string) {
-    super(message)
-    this.name = "RequestServiceError"
-    this.code = code
-  }
-}
-
-export interface RequestService {
-  initialize(): Promise<void>
-  getAll(): Promise<UrbanRequest[]>
-  getByProtocol(protocol: string): Promise<UrbanRequest | null>
-  create(input: CreateUrbanRequestInput): Promise<UrbanRequest>
-  updateStatus(
-    protocol: string,
-    input: UpdateStatusInput,
-  ): Promise<UrbanRequest>
-}
-
 export interface RequestServiceDeps {
   storage: StorageLike
   /** Função de relógio injetável para testes determinísticos. */
   now?: () => Date
   /** Função de geração de id injetável para testes determinísticos. */
   generateId?: () => string
-}
-
-function isRequestTimelineEvent(value: unknown): value is RequestTimelineEvent {
-  if (typeof value !== "object" || value === null) return false
-  const event = value as Record<string, unknown>
-
-  if (typeof event.status !== "string" || !isRequestStatus(event.status)) {
-    return false
-  }
-  if (typeof event.occurredAt !== "string" || !isIsoInstant(event.occurredAt)) {
-    return false
-  }
-  if (event.note !== undefined && typeof event.note !== "string") {
-    return false
-  }
-
-  return true
-}
-
-/** Guarda estrutural de um `UrbanRequest` lido do `localStorage` (nunca um `as UrbanRequest[]` direto de um `JSON.parse`). */
-function isStoredUrbanRequest(value: unknown): value is UrbanRequest {
-  if (typeof value !== "object" || value === null) return false
-  const request = value as Record<string, unknown>
-
-  if (typeof request.id !== "string" || request.id.length === 0) return false
-  if (
-    typeof request.protocol !== "string" ||
-    !isValidProtocol(request.protocol)
-  ) {
-    return false
-  }
-  if (
-    typeof request.categoryId !== "string" ||
-    !isRequestCategoryId(request.categoryId)
-  ) {
-    return false
-  }
-  if (typeof request.address !== "string" || request.address.length === 0) {
-    return false
-  }
-  if (
-    typeof request.description !== "string" ||
-    request.description.length === 0
-  ) {
-    return false
-  }
-  if (
-    request.reference !== undefined &&
-    typeof request.reference !== "string"
-  ) {
-    return false
-  }
-  if (request.name !== undefined && typeof request.name !== "string") {
-    return false
-  }
-  if (request.email !== undefined && typeof request.email !== "string") {
-    return false
-  }
-  if (
-    typeof request.date !== "string" ||
-    formatDateOnlyPtBR(request.date) === null
-  ) {
-    return false
-  }
-  if (typeof request.status !== "string" || !isRequestStatus(request.status)) {
-    return false
-  }
-  if (request.photo !== undefined && typeof request.photo !== "string") {
-    return false
-  }
-  if (
-    request.adminNote !== undefined &&
-    typeof request.adminNote !== "string"
-  ) {
-    return false
-  }
-  if (
-    !Array.isArray(request.timeline) ||
-    request.timeline.length === 0 ||
-    !request.timeline.every(isRequestTimelineEvent)
-  ) {
-    return false
-  }
-  const timeline = request.timeline as RequestTimelineEvent[]
-  if (timeline[timeline.length - 1].status !== request.status) return false
-  for (let index = 1; index < timeline.length; index += 1) {
-    const previousTime = Date.parse(timeline[index - 1].occurredAt)
-    const currentTime = Date.parse(timeline[index].occurredAt)
-    if (currentTime < previousTime) return false
-  }
-
-  return true
 }
 
 /**
@@ -196,7 +86,7 @@ export function createRequestService(deps: RequestServiceDeps): RequestService {
       )
     }
 
-    if (!Array.isArray(parsed) || !parsed.every(isStoredUrbanRequest)) {
+    if (!Array.isArray(parsed) || !parsed.every(isUrbanRequest)) {
       throw new RequestServiceError(
         "storage-corrupted",
         "Os dados salvos localmente têm um formato inesperado.",
@@ -376,7 +266,21 @@ export function createRequestService(deps: RequestServiceDeps): RequestService {
     return updated
   }
 
-  return { initialize, getAll, getByProtocol, create, updateStatus }
+  async function getAnalytics(): Promise<RequestAnalytics> {
+    return deriveRequestAnalytics(await getAll(), now())
+  }
+
+  return {
+    initialize,
+    getAll,
+    getByProtocol,
+    // No modo local não há separação entre visão pública e administrativa:
+    // os dados estão todos no próprio navegador.
+    getAdminByProtocol: getByProtocol,
+    create,
+    updateStatus,
+    getAnalytics,
+  }
 }
 
 const localStorageAdapter: StorageLike = {
@@ -388,12 +292,35 @@ const localStorageAdapter: StorageLike = {
   },
 }
 
+export interface RequestServiceSourceDeps {
+  storage: StorageLike
+  /** `fetch` injetável em testes; por padrão, o `fetch` global. */
+  fetch?: FetchLike
+}
+
 /**
- * Instância usada pela aplicação real, adaptando `window.localStorage`. Não
- * toca `window` na importação do módulo — apenas quando um método é
- * efetivamente chamado — para que o arquivo possa ser importado com
- * segurança em ambiente Node (ex.: Vitest) sem `window` definido.
+ * Cria a implementação correspondente à origem de dados: `local` usa o
+ * `localStorage` (comportamento original) e `api` usa a API Spring Boot.
  */
-export const requestService: RequestService = createRequestService({
-  storage: localStorageAdapter,
-})
+export function createRequestServiceForSource(
+  source: DataSource,
+  deps: RequestServiceSourceDeps,
+): RequestService {
+  if (source === "api") {
+    return createHttpRequestService({
+      client: createApiClient({ fetch: deps.fetch }),
+    })
+  }
+  return createRequestService({ storage: deps.storage })
+}
+
+/**
+ * Instância usada pela aplicação real, escolhida por `VITE_DATA_SOURCE`
+ * (padrão: `local`). Não toca `window` nem `fetch` na importação do módulo —
+ * apenas quando um método é efetivamente chamado — para que o arquivo possa
+ * ser importado com segurança em ambiente Node (ex.: Vitest).
+ */
+export const requestService: RequestService = createRequestServiceForSource(
+  resolveDataSource(import.meta.env.VITE_DATA_SOURCE),
+  { storage: localStorageAdapter },
+)
