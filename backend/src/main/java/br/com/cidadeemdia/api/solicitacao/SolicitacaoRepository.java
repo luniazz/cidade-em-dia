@@ -35,6 +35,10 @@ public interface SolicitacaoRepository extends JpaRepository<Solicitacao, Long> 
 
 	boolean existsByProtocolo(String protocolo);
 
+	/** ID interno da solicitação, sem carregar a entidade (usado pelos anexos). */
+	@Query("select s.id from Solicitacao s where s.protocolo = :protocolo")
+	Optional<Long> findIdPorProtocolo(@Param("protocolo") String protocolo);
+
 	/**
 	 * Maior protocolo dentro do intervalo informado (ex.: de "HGV-2026-00000"
 	 * a "HGV-2026-99999"). Como o formato tem largura fixa com zeros à

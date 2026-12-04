@@ -1,9 +1,18 @@
 import type { AttachmentRecord } from "../domain/attachments"
 import { validateAttachmentFile } from "../domain/attachments"
 import { isIsoInstant } from "../utils/date"
+import type { FetchLike } from "./apiClient"
+import { createApiClient } from "./apiClient"
+import type { AttachmentService } from "./attachmentServiceContract"
+import { AttachmentServiceError } from "./attachmentServiceContract"
+import type { DataSource } from "./dataSource"
+import { resolveDataSource } from "./dataSource"
+import { createHttpAttachmentService } from "./httpAttachmentService"
 
 /**
- * Persistência local da imagem opcional de uma solicitação, em IndexedDB.
+ * Persistência local da imagem opcional de uma solicitação, em IndexedDB
+ * (modo `local`). No modo `api`, `attachmentService` usa
+ * `httpAttachmentService` no lugar desta implementação.
  * `requestService` continua responsável pelos dados textuais no
  * `localStorage`; este serviço é o único ponto do código de produção que
  * toca IndexedDB. A UI depende só deste contrato, nunca do banco.
@@ -18,25 +27,11 @@ const DB_NAME = "cidade-em-dia"
 const DB_VERSION = 1
 const STORE_NAME = "attachments"
 
-export type AttachmentServiceErrorCode = "invalid-file" | "storage-unavailable" | "storage-read-failed" | "storage-write-failed"
-
-/** Erro tipado do serviço. A mensagem já é segura para mostrar ao usuário — nunca expõe DOMException ou detalhes técnicos. */
-export class AttachmentServiceError extends Error {
-  readonly code: AttachmentServiceErrorCode
-
-  constructor(code: AttachmentServiceErrorCode, message: string) {
-    super(message)
-    this.name = "AttachmentServiceError"
-    this.code = code
-  }
-}
-
-export interface AttachmentService {
-  initialize(): Promise<void>
-  save(requestId: string, file: File): Promise<AttachmentRecord>
-  getByRequestId(requestId: string): Promise<AttachmentRecord | null>
-  deleteByRequestId(requestId: string): Promise<void>
-}
+export {
+  AttachmentServiceError,
+  type AttachmentService,
+  type AttachmentServiceErrorCode,
+} from "./attachmentServiceContract"
 
 export interface AttachmentServiceDeps {
   /**
@@ -340,10 +335,38 @@ export function createAttachmentService(
   return { initialize, save, getByRequestId, deleteByRequestId }
 }
 
+export interface AttachmentServiceSourceDeps {
+  /** IndexedDB injetável em testes do modo local. */
+  getIndexedDB?: () => IDBFactory | undefined
+  /** `fetch` injetável em testes do modo API; por padrão, o `fetch` global. */
+  fetch?: FetchLike
+}
+
 /**
- * Instância usada pela aplicação real. Não resolve `globalThis.indexedDB`
- * na importação do módulo — só quando uma operação é efetivamente chamada —
+ * Cria a implementação correspondente à origem de dados, com a mesma regra
+ * do `requestService`: `local` usa IndexedDB (comportamento original) e
+ * `api` usa a API Spring Boot.
+ */
+export function createAttachmentServiceForSource(
+  source: DataSource,
+  deps: AttachmentServiceSourceDeps = {},
+): AttachmentService {
+  if (source === "api") {
+    return createHttpAttachmentService({
+      client: createApiClient({ fetch: deps.fetch }),
+    })
+  }
+  return createAttachmentService({ getIndexedDB: deps.getIndexedDB })
+}
+
+/**
+ * Instância usada pela aplicação real, escolhida por `VITE_DATA_SOURCE`
+ * (padrão: `local`). Não resolve `globalThis.indexedDB` nem `fetch` na
+ * importação do módulo — só quando uma operação é efetivamente chamada —
  * para que o arquivo possa ser importado com segurança mesmo sem
  * `indexedDB` definido (ex.: Vitest em ambiente Node).
  */
-export const attachmentService: AttachmentService = createAttachmentService()
+export const attachmentService: AttachmentService =
+  createAttachmentServiceForSource(
+    resolveDataSource(import.meta.env.VITE_DATA_SOURCE),
+  )

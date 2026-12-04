@@ -1,3 +1,4 @@
+import { IDBFactory } from "fake-indexeddb"
 import { describe, expect, it, vi } from "vitest"
 import { resolveDataSource } from "./dataSource"
 import {
@@ -5,6 +6,7 @@ import {
   type StorageLike,
 } from "./requestService"
 import type { FetchLike } from "./apiClient"
+import { createAttachmentServiceForSource } from "./attachmentService"
 
 function createFakeStorage(): StorageLike & { reads: number } {
   const store = new Map<string, string>()
@@ -69,5 +71,41 @@ describe("createRequestServiceForSource", () => {
       expect.anything(),
     )
     expect(storage.reads).toBe(0)
+  })
+})
+
+describe("createAttachmentServiceForSource", () => {
+  it("modo local usa IndexedDB e não chama a API", async () => {
+    const fetch = vi.fn<FetchLike>()
+    const getIndexedDB = vi.fn(() => new IDBFactory())
+    const service = createAttachmentServiceForSource("local", {
+      getIndexedDB,
+      fetch,
+    })
+
+    await expect(service.getByRequestId("qualquer-id")).resolves.toBeNull()
+    expect(getIndexedDB).toHaveBeenCalled()
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
+  it("modo api usa a API e não toca o IndexedDB", async () => {
+    const fetch = vi.fn<FetchLike>(
+      async () =>
+        new Response(JSON.stringify({ code: "attachment-not-found" }), {
+          status: 404,
+        }),
+    )
+    const getIndexedDB = vi.fn(() => new IDBFactory())
+    const service = createAttachmentServiceForSource("api", {
+      getIndexedDB,
+      fetch,
+    })
+
+    await expect(service.getByRequestId("HGV-2026-00001")).resolves.toBeNull()
+    expect(fetch).toHaveBeenCalledWith(
+      "/api/solicitacoes/HGV-2026-00001/anexo",
+      expect.anything(),
+    )
+    expect(getIndexedDB).not.toHaveBeenCalled()
   })
 })

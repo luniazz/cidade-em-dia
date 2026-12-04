@@ -1,6 +1,10 @@
 import { AlertCircle } from "lucide-react"
 import { useEffect, useState } from "react"
-import { attachmentService } from "../services/attachmentService"
+import {
+  AttachmentServiceError,
+  attachmentService,
+} from "../services/attachmentService"
+import { isRemoteAttachmentErrorCode } from "../services/attachmentServiceContract"
 
 interface Props {
   /** `UrbanRequest.id` — chave usada pelo `attachmentService`. */
@@ -13,12 +17,26 @@ interface Props {
 
 type LoadState = "loading" | "found" | "absent" | "error"
 
+const LOCAL_READ_ERROR_MESSAGE =
+  "Não foi possível consultar a foto armazenada localmente."
+
+/**
+ * No modo local o aviso continua o mesmo de antes; no modo API a mensagem
+ * vem do serviço, já que a foto não está armazenada localmente.
+ */
+function readErrorMessage(error: unknown): string {
+  return error instanceof AttachmentServiceError &&
+    isRemoteAttachmentErrorCode(error.code)
+    ? error.message
+    : LOCAL_READ_ERROR_MESSAGE
+}
+
 /**
  * Concentra a consulta ao `attachmentService`, o ciclo da Object URL e os
  * três resultados possíveis (imagem encontrada, ausência normal, falha de
- * leitura) — nenhuma tela acessa IndexedDB diretamente. A falta ou falha da
- * foto nunca esconde o restante da tela: o componente só ocupa a área da
- * imagem.
+ * leitura) — nenhuma tela acessa IndexedDB ou a API diretamente. A falta ou
+ * falha da foto nunca esconde o restante da tela: o componente só ocupa a
+ * área da imagem.
  */
 export default function RequestAttachment({
   requestId,
@@ -27,6 +45,7 @@ export default function RequestAttachment({
 }: Props) {
   const [state, setState] = useState<LoadState>("loading")
   const [objectUrl, setObjectUrl] = useState<string | null>(null)
+  const [errorMessage, setErrorMessage] = useState(LOCAL_READ_ERROR_MESSAGE)
 
   useEffect(() => {
     let cancelled = false
@@ -50,8 +69,9 @@ export default function RequestAttachment({
           setState("absent")
         }
       })
-      .catch(() => {
+      .catch((error: unknown) => {
         if (cancelled) return
+        setErrorMessage(readErrorMessage(error))
         // Diferente de "absent": aqui a consulta em si falhou, não sabemos
         // se existe uma foto ou não.
         setState("error")
@@ -131,7 +151,7 @@ export default function RequestAttachment({
         )}
       <p className={noticeClassName} style={{ color: "var(--cd-faint)" }}>
         <AlertCircle size={12} />
-        Não foi possível consultar a foto armazenada localmente.
+        {errorMessage}
       </p>
     </>
   )

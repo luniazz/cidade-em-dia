@@ -16,7 +16,8 @@ export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>
  *   sem conexão, CORS);
  * - `not-found`: HTTP 404;
  * - `http`: qualquer outra resposta fora da faixa 2xx;
- * - `invalid-response`: resposta 2xx cujo corpo não é JSON.
+ * - `invalid-response`: resposta 2xx cujo corpo não pôde ser lido (ex.: não é
+ *   JSON quando JSON era esperado).
  */
 export type ApiClientErrorKind = "network" | "not-found" | "http" | "invalid-response"
 
@@ -47,9 +48,22 @@ export class ApiClientError extends Error {
   }
 }
 
+/** Resposta binária (ex.: a foto de uma solicitação), com os cabeçalhos HTTP. */
+export interface BinaryResponse {
+  blob: Blob
+  headers: Headers
+}
+
 export interface ApiClient {
   get(path: string): Promise<unknown>
   post(path: string, body: unknown): Promise<unknown>
+  /**
+   * PUT em `multipart/form-data`. O `Content-Type` não é definido aqui: o
+   * próprio `fetch` o preenche com o `boundary` correto a partir do FormData.
+   */
+  putForm(path: string, form: FormData): Promise<unknown>
+  /** GET de conteúdo binário; erros continuam vindo como JSON (`ApiError`). */
+  getBinary(path: string, accept: string): Promise<BinaryResponse>
 }
 
 export interface ApiClientDeps {
@@ -95,7 +109,11 @@ export function createApiClient(deps: ApiClientDeps = {}): ApiClient {
   const doFetch: FetchLike = (input, init) =>
     (deps.fetch ?? globalThis.fetch)(input, init)
 
-  async function request(path: string, init: RequestInit): Promise<unknown> {
+  async function request<T>(
+    path: string,
+    init: RequestInit,
+    readBody: (response: Response) => Promise<T>,
+  ): Promise<T> {
     let response: Response
     try {
       response = await doFetch(baseUrl + path, init)
@@ -128,7 +146,7 @@ export function createApiClient(deps: ApiClientDeps = {}): ApiClient {
     }
 
     try {
-      return await readJson(response)
+      return await readBody(response)
     } catch {
       throw new ApiClientError(
         "invalid-response",
@@ -140,22 +158,55 @@ export function createApiClient(deps: ApiClientDeps = {}): ApiClient {
 
   return {
     get(path) {
-      return request(path, {
-        method: "GET",
-        headers: { Accept: "application/json" },
-      })
+      return request(
+        path,
+        {
+          method: "GET",
+          headers: { Accept: "application/json" },
+        },
+        readJson,
+      )
     },
     post(path, body) {
-      return request(path, {
-        method: "POST",
-        headers: {
-          Accept: "application/json",
-          "Content-Type": "application/json",
+      return request(
+        path,
+        {
+          method: "POST",
+          headers: {
+            Accept: "application/json",
+            "Content-Type": "application/json",
+          },
+          // JSON.stringify omite propriedades `undefined`: campos opcionais
+          // ausentes nunca são enviados como `null`.
+          body: JSON.stringify(body),
         },
-        // JSON.stringify omite propriedades `undefined`: campos opcionais
-        // ausentes nunca são enviados como `null`.
-        body: JSON.stringify(body),
-      })
+        readJson,
+      )
+    },
+    putForm(path, form) {
+      return request(
+        path,
+        {
+          method: "PUT",
+          headers: { Accept: "application/json" },
+          body: form,
+        },
+        readJson,
+      )
+    },
+    getBinary(path, accept) {
+      return request(
+        path,
+        {
+          method: "GET",
+          // `application/json` continua aceito para o corpo dos erros.
+          headers: { Accept: `${accept}, application/json` },
+        },
+        async (response) => ({
+          blob: await response.blob(),
+          headers: response.headers,
+        }),
+      )
     },
   }
 }

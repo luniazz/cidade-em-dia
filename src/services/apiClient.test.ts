@@ -148,3 +148,49 @@ describe("createApiClient — falhas", () => {
     expect(error.kind).toBe("invalid-response")
   })
 })
+
+describe("createApiClient — multipart e binário", () => {
+  it("putForm envia o FormData sem definir Content-Type e interpreta o JSON", async () => {
+    const { fetch, calls } = fakeFetch(json({ fileName: "a.png" }, 201))
+    const form = new FormData()
+    form.append("file", new Blob(["x"], { type: "image/png" }), "a.png")
+
+    await expect(
+      createApiClient({ fetch }).putForm("/api/x/anexo", form),
+    ).resolves.toEqual({ fileName: "a.png" })
+    expect(calls[0].init?.method).toBe("PUT")
+    expect(calls[0].init?.body).toBe(form)
+    expect(calls[0].init?.headers).toEqual({ Accept: "application/json" })
+  })
+
+  it("getBinary devolve o Blob e os cabeçalhos da resposta", async () => {
+    const { fetch, calls } = fakeFetch(
+      new Response(new Uint8Array([1, 2, 3]), {
+        status: 200,
+        headers: { "Content-Type": "image/png", "Last-Modified": "agora" },
+      }),
+    )
+    const result = await createApiClient({ fetch }).getBinary(
+      "/api/x/anexo",
+      "image/png",
+    )
+
+    expect(calls[0].init?.headers).toEqual({
+      Accept: "image/png, application/json",
+    })
+    expect(result.blob.type).toBe("image/png")
+    expect(result.blob.size).toBe(3)
+    expect(result.headers.get("Last-Modified")).toBe("agora")
+  })
+
+  it("getBinary interpreta o corpo JSON dos erros", async () => {
+    const { fetch } = fakeFetch(
+      json({ code: "attachment-not-found", message: "Sem foto." }, 404),
+    )
+    const error = await captureError(
+      createApiClient({ fetch }).getBinary("/x", "image/png"),
+    )
+    expect(error.kind).toBe("not-found")
+    expect(error.code).toBe("attachment-not-found")
+  })
+})
