@@ -1,142 +1,151 @@
 # Cidade em Dia
 
-Cidade em Dia é uma aplicação web desenvolvida para facilitar o registro e o acompanhamento de solicitações de zeladoria urbana.
+## Sobre o projeto
 
-O cidadão pode registrar problemas encontrados na cidade, receber um protocolo único e acompanhar o andamento da solicitação.
+O Cidade em Dia é uma aplicação web para registrar e acompanhar problemas de zeladoria urbana, como buracos em vias, postes apagados, descarte irregular de lixo, poda de árvores e sinalização.
 
-A aplicação também possui uma área administrativa para consulta das solicitações, atualização de status, observações, filtros, paginação e visualização de indicadores.
+O cidadão relata o problema, recebe um protocolo e acompanha o andamento da solicitação. A equipe de atendimento conta com uma área própria para consultar as solicitações, atualizar o status e acompanhar os indicadores.
 
-## Funcionalidades
+> Este é um projeto acadêmico e não representa o portal oficial de nenhuma prefeitura.
 
-### Área do cidadão
+## Principais funcionalidades
 
-- Registro de solicitações de zeladoria urbana
-- Geração automática de protocolo
-- Consulta de solicitação pelo protocolo
-- Upload opcional de imagem
-- Acompanhamento do status
-- Visualização do histórico de atualizações
+**Para o cidadão**
 
-### Área administrativa
+- Registro de solicitações, com foto opcional e possibilidade de registro anônimo
+- Protocolo gerado automaticamente para acompanhar a solicitação
+- Consulta do status e do histórico de atualizações
+- Indicadores públicos na página inicial
+- Modo claro e modo escuro
 
-- Listagem das solicitações cadastradas
-- Consulta dos detalhes de cada solicitação
-- Filtro por categoria
-- Filtro por status
-- Paginação das solicitações
-- Atualização de status
-- Registro de observações
-- Visualização do histórico da solicitação
-- Indicadores administrativos
-- Gráficos por categoria e período
+**Para a equipe de atendimento**
 
-## Categorias disponíveis
-
-As solicitações podem ser registradas nas seguintes categorias:
-
-- Buracos em vias
-- Iluminação pública
-- Descarte irregular de resíduos
-- Poda de árvores
-- Sinalização
-
-## Status das solicitações
-
-Uma solicitação pode possuir os seguintes status:
-
-- Recebida
-- Em análise
-- Programada
-- Em execução
-- Resolvida
+- Área administrativa com indicadores e gráficos
+- Lista de solicitações com filtros por categoria e status
+- Detalhes completos de cada solicitação
+- Atualização de status com observações
 
 ## Tecnologias utilizadas
 
-- React
-- TypeScript
-- Vite
-- Tailwind CSS
-- React Router
-- Recharts
-- Lucide React
-- Vitest
+- **Frontend:** React, TypeScript, Vite, Tailwind CSS e React Router
+- **Backend:** Java 21, Spring Boot e banco de dados H2
+- **Testes e qualidade:** Vitest, Oxlint e JUnit
 
-## Como executar
+## Estrutura resumida do projeto
 
-### Requisitos
-
-É necessário ter instalado:
-
-- Node.js
-- npm
-
-### 1. Clone o repositório
-
-```bash
-git clone <URL_DO_REPOSITORIO>
+```text
+src/       Aplicação web (telas, componentes e serviços)
+backend/   API em Spring Boot
+java/      Demonstração do fluxo principal em Java, executada no terminal
 ```
 
-### 2. Acesse a pasta do projeto
+## Pré-requisitos e instalação
+
+Você vai precisar de:
+
+- Git
+- Node.js 24 (o npm já vem junto)
+- Java 21 (JDK), apenas para executar com a API
+
+Clone o repositório e instale as dependências:
 
 ```bash
-cd <NOME_DA_PASTA>
-```
-
-### 3. Instale as dependências
-
-```bash
+git clone https://github.com/luniazz/cidade-em-dia.git
+cd cidade-em-dia
 npm ci
 ```
 
-O comando `npm ci` instala as versões registradas no `package-lock.json`.
+## Execução no modo local
 
-### 4. Inicie a aplicação
+Neste modo, a aplicação funciona sozinha, sem backend. Os dados ficam salvos no próprio navegador.
 
 ```bash
 npm run dev
 ```
 
-A aplicação ficará disponível em:
+Acesse `http://localhost:8443`.
 
-```text
-http://localhost:8443
+## Execução integrada com a API
+
+Neste modo, os dados ficam salvos no backend. Abra dois terminais na pasta do projeto.
+
+**1. Inicie a API** (terminal 1)
+
+Windows (PowerShell):
+
+```powershell
+cd backend
+.\mvnw.cmd spring-boot:run
 ```
 
-## Como utilizar
+Linux:
 
-### Cidadão
-
-1. Acesse a aplicação.
-2. Clique em **Registrar solicitação**.
-3. Escolha a categoria do problema.
-4. Informe o endereço.
-5. Descreva a situação encontrada.
-6. Opcionalmente, adicione uma imagem.
-7. Envie a solicitação.
-8. Guarde o protocolo gerado.
-
-Para consultar posteriormente, acesse **Acompanhar solicitação** e informe o protocolo.
-
-### Administração
-
-A área administrativa está disponível em:
-
-```text
-http://localhost:8443/admin
+```bash
+cd backend
+./mvnw spring-boot:run
 ```
 
-Nela é possível:
+Na primeira execução, as dependências são baixadas automaticamente. A API fica disponível em `http://localhost:8080` quando aparece a mensagem `Started CidadeEmDiaApiApplication`.
 
-- visualizar as solicitações cadastradas;
-- filtrar por categoria e status;
-- navegar pelas solicitações utilizando paginação;
-- acessar os detalhes de uma solicitação;
-- atualizar o status;
-- adicionar observações;
-- acompanhar o histórico;
-- visualizar indicadores e gráficos.
+**2. Inicie a aplicação web** (terminal 2)
 
+Windows (PowerShell):
 
-## Observação
+```powershell
+$env:VITE_DATA_SOURCE = "api"
+npm run dev
+```
 
-Este projeto está em desenvolvimento e não representa sua versão final.
+Linux:
+
+```bash
+VITE_DATA_SOURCE=api npm run dev
+```
+
+Acesse `http://localhost:8443`.
+
+## Credenciais de demonstração
+
+O login é opcional para registrar e acompanhar solicitações. Ele só é necessário para acessar o perfil e a área de atendimento.
+
+| Perfil | E-mail | Senha |
+| --- | --- | --- |
+| Cidadão | `cidadao@cidadeemdia.com.br` | `cidadao123` |
+| Atendente | `admin@cidadeemdia.gov.br` | `admin123` |
+
+## Armazenamento dos dados
+
+Nos dois modos, a aplicação já começa com 100 solicitações de exemplo.
+
+- **Modo local:** as solicitações e as fotos ficam salvas no navegador. Os dados valem apenas para aquele navegador.
+- **Modo com API:** as solicitações são armazenadas no banco de dados H2 e as fotos são armazenadas no servidor, na pasta `backend/data/anexos/`. Os dados ficam na pasta `backend/data/` e continuam disponíveis depois que o backend é reiniciado.
+
+As fotos são opcionais, com uma por solicitação, nos formatos JPEG, PNG ou WebP e com até 5 MiB.
+
+## Execução dos testes
+
+Aplicação web:
+
+```bash
+npm test
+```
+
+API, no Windows (PowerShell):
+
+```powershell
+cd backend
+.\mvnw.cmd test
+```
+
+API, no Linux:
+
+```bash
+cd backend
+./mvnw test
+```
+
+## Limitações atuais
+
+- O login usa contas de demonstração e é verificado no próprio navegador, inclusive no modo com API.
+- A API ainda não exige autenticação.
+- No modo local, os dados não são compartilhados entre navegadores ou dispositivos.
